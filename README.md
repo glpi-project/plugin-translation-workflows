@@ -59,3 +59,37 @@ The workflow accepts, in this order of precedence:
 2. `bot-client-id` input and `bot-private-key` secret. Used by a GitHub App with the `contents: write` and `pull-requests: write` permissions.
 
 `github-token` is a deprecated alias of `bot-token`, used when `bot-token` is not set.
+
+
+### Locales guard
+
+This workflow closes, with an explanatory comment, any pull request that modifies translation files (`locales/*.po` or `locales/*.mo`), since they are overwritten by the next synchronization.
+Pull requests from an `i18n-updates*` branch of the repository (those created by the push / pull workflow) are allowed, as are changes to the `.pot` source file.
+Reopening a closed pull request closes it again: maintainers who must change translation files directly (e.g. dropping a language, also to be removed on Transifex) have to push from an `i18n-updates*` branch of the repository.
+Repositories without a `.tx/config` file on the pull request base branch are not checked, so the same configuration can be deployed to every plugin.
+
+You can use this workflow using the following Github Actions configuration.
+
+```yaml
+name: "Locales guard"
+
+on:
+  pull_request_target:
+    types:
+      - "opened"
+      - "reopened"
+      - "synchronize"
+
+jobs:
+  transifex-locales-guard:
+    name: "Locales guard"
+    permissions:
+      contents: "read"
+      pull-requests: "write"
+    uses: "glpi-project/plugin-translation-workflows/.github/workflows/transifex-locales-guard.yml@v1"
+    # Optional, URL of the plugin Transifex project linked in the closing comment; defaults to the project of `.tx/config`.
+    # with:
+    #   transifex-url: "https://app.transifex.com/teclib/glpi-project-plugin-metabase/"
+```
+
+The workflow must be triggered by `pull_request_target`, so that pull requests from forks get a token allowed to close them; it never checks out the pull request code.
