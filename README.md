@@ -65,6 +65,7 @@ The workflow accepts, in this order of precedence:
 
 This workflow closes, with an explanatory comment, any pull request that modifies translation files (`locales/*.po` or `locales/*.mo`), since they are overwritten by the next synchronization.
 Pull requests from an `i18n-updates*` branch of the repository (those created by the push / pull workflow) are allowed, as are changes to the `.pot` source file.
+Reopening a closed pull request closes it again: maintainers who must change translation files directly (e.g. dropping a language, also to be removed on Transifex) have to push from an `i18n-updates*` branch of the repository.
 Repositories without a `.tx/config` file on the pull request base branch are not checked, so the same configuration can be deployed to every plugin.
 
 You can use this workflow using the following Github Actions configuration.

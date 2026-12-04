@@ -60,8 +60,8 @@ jobs:
           TRANSIFEX_URL="https://app.transifex.com/${project:+${org%%:p:*}/${project##*:p:}/}"
         fi
         body=$(printf '%s\n\n%s\n\n%s\n' \
-          "Translations are managed on [Transifex](${TRANSIFEX_URL}): any direct change to \`.po\` or \`.mo\` files would be overwritten by the next synchronization." \
-          "Please submit your translations on Transifex instead, they will be imported automatically. If this pull request also contains other changes, open a new one without the \`.po\` and \`.mo\` files." \
+          "Translations are managed on [Transifex](${TRANSIFEX_URL}): any direct addition, change or removal of \`.po\` or \`.mo\` files would be overwritten by the next synchronization." \
+          "Please make your translation changes on Transifex instead, they will be imported automatically. If this pull request also contains other changes, open a new one without the \`.po\` and \`.mo\` files." \
           "Modified translation files:"$'\n'"$(sed 's/^/- `/; s/$/`/' <<< "${locale_files}")")
         gh pr close "${PR_NUMBER}" --comment "${body}"
         echo "❌ Pull request closed: it modifies translation files."
