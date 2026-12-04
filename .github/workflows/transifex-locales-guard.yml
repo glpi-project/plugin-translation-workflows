@@ -1,0 +1,68 @@
+name: "Transifex locales guard"
+
+# Closes pull requests that edit translation files directly instead of going through Transifex.
+# Must be called on `pull_request_target`: never check out the pull request code here.
+
+on:
+  workflow_call:
+    inputs:
+      transifex-url:
+        description: "URL of the plugin Transifex project, linked in the closing comment. Defaults to the project of the `.tx/config` file."
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  transifex-locales-guard:
+    name: "Check locales changes"
+    runs-on: "ubuntu-latest"
+    permissions:
+      contents: "read"
+      pull-requests: "write"
+    steps:
+    - name: "Close pull request editing translations"
+      shell: "bash"
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BASE_REF: ${{ github.base_ref }}
+        HEAD_REF: ${{ github.head_ref }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        TRANSIFEX_URL: ${{ inputs.transifex-url }}
+      run: |
+        # Separate call so that an API failure fails the job instead of letting the pull request through.
+        pr_files=$(gh api --paginate "repos/${GH_REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename')
+        # The .pot source file stays editable, only translations are managed on Transifex.
+        locale_files=$(grep -E '^locales/.*\.(po|mo)$' <<< "${pr_files}" || true)
+        if [[ -z "${locale_files}" ]]; then
+          echo "✅ No translation file modified."
+          exit 0
+        fi
+        # No author check: a `bot-token` PAT may belong to a regular user account, and only users with write access can push a branch to the repository.
+        if [[ "${HEAD_REF}" == i18n-updates* && "${HEAD_REPO}" == "${GH_REPO}" ]]; then
+          echo "✅ Translation update pull request from the Transifex sync workflow."
+          exit 0
+        fi
+        # Read from the base branch, never from the pull request: a repository without `.tx/config` manages its translations itself.
+        tx_error="${RUNNER_TEMP}/tx_error"
+        if ! tx_config=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/${GH_REPO}/contents/.tx/config?ref=${BASE_REF}" 2> "${tx_error}"); then
+          if grep -q 'HTTP 404' "${tx_error}"; then
+            echo "✅ No Transifex configuration, translation files are not managed on Transifex."
+            exit 0
+          fi
+          cat "${tx_error}" >&2
+          exit 1
+        fi
+        if [[ -z "${TRANSIFEX_URL}" ]]; then
+          project=$(grep -m 1 -oE 'o:[^:]+:p:[^:]+' <<< "${tx_config}" || true)
+          org=${project#o:}
+          TRANSIFEX_URL="https://app.transifex.com/${project:+${org%%:p:*}/${project##*:p:}/}"
+        fi
+        body=$(printf '%s\n\n%s\n\n%s\n' \
+          "Translations are managed on [Transifex](${TRANSIFEX_URL}): any direct change to \`.po\` or \`.mo\` files would be overwritten by the next synchronization." \
+          "Please submit your translations on Transifex instead, they will be imported automatically. If this pull request also contains other changes, open a new one without the \`.po\` and \`.mo\` files." \
+          "Modified translation files:"$'\n'"$(sed 's/^/- `/; s/$/`/' <<< "${locale_files}")")
+        gh pr close "${PR_NUMBER}" --comment "${body}"
+        echo "❌ Pull request closed: it modifies translation files."
+        exit 1
